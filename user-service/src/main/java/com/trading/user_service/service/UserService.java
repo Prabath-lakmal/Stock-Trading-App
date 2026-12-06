@@ -1,7 +1,9 @@
 package com.trading.user_service.service;
 
 import com.trading.user_service.dto.AuthResponse;
+import com.trading.user_service.dto.LoginRequest;
 import com.trading.user_service.dto.RegisterRequest;
+import com.trading.user_service.dto.UserResponse;
 import com.trading.user_service.entity.User;
 import com.trading.user_service.repository.UserRepository;
 import jakarta.validation.Valid;
@@ -29,12 +31,12 @@ public class UserService {
 
     private static final String USER_REGISTERED_TOPIC = "user.registered";
 
-
+// Register new trader
     public @Nullable AuthResponse register(RegisterRequest request) {
 
         log.info("registering user: {}",request.getEmail());
 
-        if (userRepository.existsByEmail(request.getEmail()){
+        if (userRepository.existsByEmail(request.getEmail())){
 
             throw new RuntimeException("Email already registered "+request.getEmail());
         }
@@ -66,7 +68,95 @@ public class UserService {
 
         String token = generateAccessToken(savedUser.getId(), savedUser.getEmail());
         String refreshToken = geneateRefreshToken(savedUser.getId());
+        return buildAuthResponse(savedUser,token, refreshToken);
+    }
 
-        return buildAuthesponse(savedUser,token, refreshToken);
+//    Login
+    public AuthResponse login(LoginRequest request){
+
+        log.info("Login attempt: {}", request.getEmail());
+
+        User user =userRepository.findByEmail(request.getEmail())
+                .orElseThrow(()-> new RuntimeException("User Not Found: "+ request.getEmail()));
+
+        if (!passwordEncoder.matches(
+                request.getPassword(), user.getPassword())){
+            throw new RuntimeException("Invalid Credentials");
+        }
+
+        log.info("Login successful: {}", user.getId());
+
+        String token = generateAccessToken(user.getId(), user.getEmail());
+        String refreshToken = geneateRefreshToken(user.getId());
+        return buildAuthResponse(user,token, refreshToken);
+
+    }
+
+//    get user by id
+//    Called by other services via feign(Internal)
+
+    public UserResponse getUserById(String userId) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(()-> new RuntimeException("User Not Found: "+ userId));
+
+        return mapToResponse(user);
+    }
+
+    private AuthResponse buildAuthResponse(User user, String token, String refreshToken){
+        AuthResponse response = new AuthResponse();
+        return response;
+    }
+
+    private UserResponse mapToResponse(User user) {
+        UserResponse response = new UserResponse();
+        response.setId(user.getId());
+        response.setEmail(user.getEmail());
+        response.setFirstName(user.getFirstName());
+        response.setLastName(user.getLastName());
+        response.setWalletBalance(user.getWalletBalance());
+        response.setStatus(user.getStatus());
+        response.setCreatedAt(user.getCreatedAt());
+
+        return response;
+    }
+
+//  Add funds to wallet
+    public UserResponse addFund(String userId, BigDecimal amount) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(()-> new RuntimeException("User Not Found: "+ userId));
+
+        user.setWalletBalance(user.getWalletBalance().add(amount));
+
+        User savedUser = userRepository.save(user);
+        log.info("Funds Added: {} to User: {}", amount, userId);
+        return mapToResponse(user);
+    }
+
+//  Deduct Funds to wallet - Buy Order
+    public UserResponse deductFunds(String userId, BigDecimal amount) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(()-> new RuntimeException("User Not Found: "+ userId));
+
+        if (user.getWalletBalance().compareTo(amount)<0){
+            throw new RuntimeException("Insufficient wallet balance");
+        }
+        user.setWalletBalance(user.getWalletBalance().subtract(amount));
+
+        User savedUser =userRepository.save(user);
+        log.info("Funds deducted: {} to user: {}", amount, userId);
+        return mapToResponse(user);
+    }
+
+//  Credit funds to wallet - Sell Order
+    public UserResponse creditFunds(String userId, BigDecimal amount) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(()-> new RuntimeException("User not found"));
+
+        user.setWalletBalance(user.getWalletBalance().add(amount));
+        User savedUser = userRepository.save(user);
+        log.info("Funds Credited: {} to user: {}",amount, userId);
+        return mapToResponse(user);
     }
 }

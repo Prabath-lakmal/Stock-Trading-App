@@ -26,19 +26,19 @@ public class UserController {
     public ResponseEntity<AuthResponse> register(@Valid @RequestHeader RegisterRequest request){
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(userService.register(request);
+                .body(userService.register(request));
     }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request){
 
-        return ResponseEntity.ok(userService.login(request);
+        return ResponseEntity.ok(userService.login(request));
     }
 
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getMyProfile(@RequestHeader("x-User-Id") String userId){
 
-        return ResponseEntity.ok(userService.getUserById(userId);
+        return ResponseEntity.ok(userService.getUserById(userId));
     }
 
     @GetMapping("/{useId}")
@@ -50,18 +50,18 @@ public class UserController {
     @PostMapping("/{userId}/funds/add")
     public ResponseEntity<UserResponse> addFund(@PathVariable String userId, @RequestParam BigDecimal amount){
 
-        return ResponseEntity.ok(userService.addFund(userId, amount);
+        return ResponseEntity.ok(userService.addFund(userId, amount));
     }
 
     @PostMapping("/{userId}/funds/deduct")
     public ResponseEntity<UserResponse> deductFunds(@PathVariable String userId, @RequestParam BigDecimal amount){
 
-        return ResponseEntity.ok(userService.deductFunds(userId, amount);
+        return ResponseEntity.ok(userService.deductFunds(userId, amount));
     }
 
     public ResponseEntity<UserResponse> creditFunds(@PathVariable String userId, @RequestParam BigDecimal amount){
 
-        return ResponseEntity.ok(userService.creditFunds(userId, amount);
+        return ResponseEntity.ok(userService.creditFunds(userId, amount));
     }
 
 
