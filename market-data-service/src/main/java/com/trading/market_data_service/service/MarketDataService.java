@@ -6,13 +6,17 @@ import com.trading.market_data_service.repository.StockRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -28,6 +32,11 @@ public class MarketDataService {
     private  final RedisTemplate<String, Object> redisTemplate;
 
     private static final String PRICE_KEY_PREFIX = "stock:price:";
+    private static final String PRICE_UPDATED_TOPIC = "stock.price.updated";
+    private final SimpMessagingTemplate messagingTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
+
+
 
 //    ConcurrentHashMap for -thread
     private final Map<String, StockPrice> stockPrices = new ConcurrentHashMap<>();
@@ -127,9 +136,49 @@ public class MarketDataService {
                     PRICE_KEY_PREFIX + symbol, currentPrice);
 
             //2. Broadcast via WebSocket -> all clients
+            messagingTemplate.convertAndSend(
+                    "/topic/prices" + symbol, currentPrice);
+
+            //Publish to kafka
+            Map<String, Object> priceUpdatedEvent = new HashMap<>();
+            priceUpdatedEvent.put("symbol",symbol);
+            priceUpdatedEvent.put("price", newPrice);
+            priceUpdatedEvent.put("timestamp", LocalDateTime.now().toString());
+
+            kafkaTemplate.send(PRICE_UPDATED_TOPIC, symbol, priceUpdatedEvent);
         });
 
+        log.debug("Prices updated for {} stocks", stockPrices.size());
 
+    }
+//  Get current price from Redis
+    public StockPrice getPrice(String symbol) {
+        Object cached = redisTemplate.opsForValue()
+                .get(PRICE_KEY_PREFIX + symbol);
+
+        if (cached != null){
+            return (StockPrice) cached;
+        }
+
+        //Fallback
+
+        StockPrice price = stockPrices.get(
+                symbol.toUpperCase());
+
+        if (price == null){
+            throw new RuntimeException("Stock not found: " + symbol);
+        }
+        return price;
+    }
+
+//  Get all active stock prices
+    public List<StockPrice> getAllPrices() {
+       return stockPrices.values().stream().toList();
+    }
+
+//    Get all stocks
+    public List<Stock> getAllStocks() {
+        return stockRepository.findByActiveTrue();
     }
 
 }
